@@ -1,0 +1,21 @@
+patches:
+  - path: zephyr/zephyr-01-alif-flash-runner.patch
+    sha256sum: 8d631399c262895696ff2c9e616c2d747ba56f0acead41687bfdf37330ca6501
+    module: zephyr
+    author: Ganesh Kumar R
+    email: ganesh.ramani@alifsemi.com
+    date: 2025-05-23
+    merge-commit: 021d27a404e45a751ee3e02bdfa347d2843e428a
+  - path: zephyr/zephyr-02-alif-flash-ensemble-e8-dk.patch
+    sha256sum: 6efd47a1c7e9c35c40408817e5a0a088dde3c0c3fec104bc0cadeeeb6c691d5e
+    module: zephyr
+    author: Maureen Helm
+    email: maureen.helm@analog.com
+    date: 2026-11-02
+    merge-commit: 92a48bc29a108ac0ff63d004c11f7c610a8a519e
+  - path: zephyr/zephyr-adxl372-decoder.patch
+    sha256sum: c6a357cc40816f176e21f13119066849dd2f29ba8e896c8faac54f7d91f11e68
+    module: zephyr
+    author: Piotr Wojnarowski
+    email: pwojnarowski@antmicro.com
+    date: 2026-09-22

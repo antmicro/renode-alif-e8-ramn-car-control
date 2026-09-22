@@ -1,0 +1,35 @@
+variables:
+  CMAKE_PREFIX_PATH: /opt/toolchains
+  SCALENODE_CPU: 4
+  SCALENODE_RAM: 4096
+  SCALENODE_DISK: 30
+
+.artifacts: &artifacts
+  artifacts:
+    paths:
+      - artifacts/
+    when: always
+
+.only_main_and_all_mrs: &only_main_and_all_mrs
+  only:
+    variables:
+      - $CI_COMMIT_REF_NAME == "main"
+      - $CI_PIPELINE_SOURCE == "merge_request"
+
+stages:
+  - Build
+
+Zephyr (Linux):
+  image: zephyrprojectrtos/ci:v0.29.3
+  stage: Build
+  <<: *only_main_and_all_mrs
+  script:
+    - west init -l .
+    - west update
+    - west packages pip --install
+    - west zephyr-export
+    - west patch apply
+    - mkdir artifacts
+    - west build -p -b ensemble_e8_dk/ae822fa0e5597ls0/rtss_he .
+    - cp build/zephyr/zephyr.elf artifacts/ensemble_e8_dk--zephyr-samples_ethos_ramn_carla.elf
+  <<: *artifacts

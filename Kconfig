@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Antmicro <www.antmicro.com>
+
+config APP_PRINT_ACCELERATION
+	bool "Prints ADXL372 acceleration output"
+	help
+	  Prints the X, Y, Z ADXL372 values with its
+	  sequence number, in m/s².
+
+config APP_PRINT_MODEL_OUTPUT
+	bool "Print model inference output"
+	help
+	  Prints model output and inference time.
+
+rsource "drivers/Kconfig"
+
+source "Kconfig.zephyr"

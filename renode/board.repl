@@ -1,0 +1,9 @@
+using "platforms/cpus/alif_ae822fa0e5597bs0.repl"
+
+adxl372: Sensors.ADXL372 @ i2c0 0x11
+
+// Feeds IMU data from a CARLA simulation into the emulated ADXL372 accelerometer received over CAN
+carlaAccel: CAN.CarlaAccelerationToADXL372 @ sysbus
+    preinit:
+        include $ORIGIN/peripherals/CarlaAccelerationToADXL372.cs
+    sensor: adxl372

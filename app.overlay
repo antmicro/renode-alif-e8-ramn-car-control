@@ -1,0 +1,61 @@
+/ {
+	chosen {
+		zephyr,canbus = &can0;
+		zephyr,tracing-uart = &uart4;
+	};
+};
+
+&i2c0 {
+	status = "okay";
+
+	adxl372: accelerometer@11 {
+		compatible = "adi,adxl372";
+		reg = <0x11>;
+		status = "okay";
+	};
+};
+
+&uart4 {
+	status = "okay";
+	pinctrl-0 = <&uart4_default>;
+	pinctrl-names = "default";
+};
+
+&gpio7 { status = "disabled"; };
+&gpio12 { status = "disabled"; };
+&lpgpio { status = "disabled"; };
+
+&pinctrl {
+	can0_default: can0_default {
+		group0 {
+			pinmux = <PIN_P12_4__CAN_RXD_C>, <PIN_P12_5__CAN_TXD_C>, <PIN_P12_6__CAN_STBY_C>;
+			input-enable;
+		};
+	};
+};
+
+&soc {
+	can0: can@49036000 {
+		compatible = "cast,can";
+		reg = <0x49036000 0x1000>, <0x49037000 0x1000>;
+		reg-names = "can_reg", "can_cnt_reg";
+		interrupt-parent = <&nvic>;
+		interrupts = <104 0>;
+		interrupt-names = "can_interrupt";
+		clock-frequency = <20000000>;
+		pinctrl-0 = <&can0_default>;
+		pinctrl-names = "default";
+		bitrate = <500000>;
+		status = "okay";
+	};
+
+	ethosu0: ethosu55@400e1000 {
+		compatible = "arm,ethos-u";
+		reg = < 0x400e1000 0x1000 >;
+		interrupts = < 55 0x0 >;
+		interrupt-parent = < &nvic >;
+		secure-enable;
+		privilege-enable;
+		status = "okay";
+	};
+};

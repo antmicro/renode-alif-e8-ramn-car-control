@@ -1,0 +1,194 @@
+diff --git i/drivers/sensor/adi/adxl372/adxl372_decoder.c w/drivers/sensor/adi/adxl372/adxl372_decoder.c
+index 331b09fde14..00dad1d2b49 100644
+--- i/drivers/sensor/adi/adxl372/adxl372_decoder.c
++++ w/drivers/sensor/adi/adxl372/adxl372_decoder.c
+@@ -6,6 +6,13 @@
+ 
+ #include "adxl372.h"
+ 
++/* The single-sample buffer stores a 12-bit sample left-aligned in 16 bits.
++ * At 0.1 g/LSB, one raw count is 9.80665 / 160 m/s². Shift 11 gives a
++ * Q31 range of +/-2048 m/s², covering the full +/-200 g sensor range.
++ */
++#define ADXL372_SAMPLE_Q31_SCALE INT32_C(64269)
++#define ADXL372_SAMPLE_SHIFT     11
++
+ #ifdef CONFIG_ADXL372_STREAM
+ 
+ /* (1.0 / 10 (sensor sensitivity)) * (2^31 / 2^11 (sensor shift) ) * SENSOR_G */
+@@ -45,10 +52,17 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 		return 0;
+ 	}
+ 
+-	struct sensor_three_axis_data *data = (struct sensor_three_axis_data *)data_out;
++	bool three_axis = chan_spec.chan_type == SENSOR_CHAN_ACCEL_XYZ;
++	struct sensor_three_axis_data *data = data_out;
++	struct sensor_q31_data *scalar = data_out;
+ 
+-	memset(data, 0, sizeof(struct sensor_three_axis_data));
+-	data->shift = 11; /* Sensor shift */
++	if (three_axis) {
++		memset(data, 0, sizeof(*data));
++		data->shift = ADXL372_SAMPLE_SHIFT;
++	} else {
++		memset(scalar, 0, sizeof(*scalar));
++		scalar->shift = ADXL372_SAMPLE_SHIFT;
++	}
+ 
+ 	buffer += sizeof(struct adxl372_fifo_data);
+ 
+@@ -61,10 +75,15 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 	uint64_t period_ns = accel_period_ns[enc_data->accel_odr];
+ 	uint16_t total_samples = enc_data->fifo_byte_count / sample_set_size;
+ 
+-	data->header.base_timestamp_ns =
+-		enc_data->timestamp -
++	uint64_t base_timestamp_ns = enc_data->timestamp -
+ 		(total_samples > 0 ? (total_samples - 1) : 0) * period_ns;
+ 
++	if (three_axis) {
++		data->header.base_timestamp_ns = base_timestamp_ns;
++	} else {
++		scalar->header.base_timestamp_ns = base_timestamp_ns;
++	}
++
+ 	/* Calculate which sample is decoded. */
+ 	if (*fit >= (uintptr_t)buffer) {
+ 		sample_num = (*fit - (uintptr_t)buffer) / sample_set_size;
+@@ -84,8 +103,8 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 		switch (chan_spec.chan_type) {
+ 		case SENSOR_CHAN_ACCEL_X:
+ 			if (enc_data->has_x) {
+-				data->readings[count].timestamp_delta = sample_num * period_ns;
+-				adxl372_accel_convert_q31(&data->readings[count].x, buffer);
++				scalar->readings[count].timestamp_delta = sample_num * period_ns;
++				adxl372_accel_convert_q31(&scalar->readings[count].value, buffer);
+ 			}
+ 			break;
+ 		case SENSOR_CHAN_ACCEL_Y:
+@@ -96,8 +115,8 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 				if (enc_data->has_x) {
+ 					buff_offset = 2;
+ 				}
+-				data->readings[count].timestamp_delta = sample_num * period_ns;
+-				adxl372_accel_convert_q31(&data->readings[count].y,
++				scalar->readings[count].timestamp_delta = sample_num * period_ns;
++				adxl372_accel_convert_q31(&scalar->readings[count].value,
+ 							  (buffer + buff_offset));
+ 			}
+ 			break;
+@@ -115,8 +134,8 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 				if (enc_data->has_y) {
+ 					buff_offset += 2;
+ 				}
+-				data->readings[count].timestamp_delta = sample_num * period_ns;
+-				adxl372_accel_convert_q31(&data->readings[count].z,
++				scalar->readings[count].timestamp_delta = sample_num * period_ns;
++				adxl372_accel_convert_q31(&scalar->readings[count].value,
+ 							  (buffer + buff_offset));
+ 			}
+ 			break;
+@@ -149,7 +168,11 @@ static int adxl372_decode_stream(const uint8_t *buffer, struct sensor_chan_spec
+ 		*fit = (uintptr_t)sample_end;
+ 		count++;
+ 	}
+-	data->header.reading_count = count;
++	if (three_axis) {
++		data->header.reading_count = count;
++	} else {
++		scalar->header.reading_count = count;
++	}
+ 	return count;
+ }
+ 
+@@ -231,34 +254,72 @@ static int adxl372_decode_sample(const struct adxl372_xyz_accel_data *data,
+ 				 struct sensor_chan_spec chan_spec, uint32_t *fit,
+ 				 uint16_t max_count, void *data_out)
+ {
+-	struct sensor_value *out = (struct sensor_value *)data_out;
++	struct sensor_three_axis_data *three_axis = data_out;
++	struct sensor_q31_data *scalar = data_out;
++	uint64_t timestamp_ns = k_ticks_to_ns_floor64(k_uptime_ticks());
+ 
+-	if (*fit > 0) {
+-		return -ENOTSUP;
++	if (*fit > 0 || max_count == 0 || chan_spec.chan_idx != 0) {
++		return 0;
+ 	}
+ 
+ 	switch (chan_spec.chan_type) {
+ 	case SENSOR_CHAN_ACCEL_X:
+-		adxl372_accel_convert(out, data->x);
++		memset(scalar, 0, sizeof(*scalar));
++		scalar->readings[0].value = data->x * ADXL372_SAMPLE_Q31_SCALE;
+ 		break;
+ 	case SENSOR_CHAN_ACCEL_Y:
+-		adxl372_accel_convert(out, data->y);
++		memset(scalar, 0, sizeof(*scalar));
++		scalar->readings[0].value = data->y * ADXL372_SAMPLE_Q31_SCALE;
+ 		break;
+ 	case SENSOR_CHAN_ACCEL_Z:
+-		adxl372_accel_convert(out, data->z);
++		memset(scalar, 0, sizeof(*scalar));
++		scalar->readings[0].value = data->z * ADXL372_SAMPLE_Q31_SCALE;
+ 		break;
+ 	case SENSOR_CHAN_ACCEL_XYZ:
+-		adxl372_accel_convert(out++, data->x);
+-		adxl372_accel_convert(out++, data->y);
+-		adxl372_accel_convert(out, data->z);
++		memset(three_axis, 0, sizeof(*three_axis));
++		three_axis->header.base_timestamp_ns = timestamp_ns;
++		three_axis->header.reading_count = 1;
++		three_axis->shift = ADXL372_SAMPLE_SHIFT;
++		three_axis->readings[0].x = data->x * ADXL372_SAMPLE_Q31_SCALE;
++		three_axis->readings[0].y = data->y * ADXL372_SAMPLE_Q31_SCALE;
++		three_axis->readings[0].z = data->z * ADXL372_SAMPLE_Q31_SCALE;
+ 		break;
+ 	default:
+ 		return -ENOTSUP;
+ 	}
+ 
++	if (chan_spec.chan_type != SENSOR_CHAN_ACCEL_XYZ) {
++		scalar->header.base_timestamp_ns = timestamp_ns;
++		scalar->header.reading_count = 1;
++		scalar->shift = ADXL372_SAMPLE_SHIFT;
++	}
++
+ 	*fit = 1;
+ 
+-	return 0;
++	return 1;
++}
++
++static int adxl372_decoder_get_size_info(struct sensor_chan_spec chan_spec,
++					 size_t *base_size, size_t *frame_size)
++{
++	if (chan_spec.chan_idx != 0) {
++		return -ENOTSUP;
++	}
++
++	switch (chan_spec.chan_type) {
++	case SENSOR_CHAN_ACCEL_X:
++	case SENSOR_CHAN_ACCEL_Y:
++	case SENSOR_CHAN_ACCEL_Z:
++		*base_size = sizeof(struct sensor_q31_data);
++		*frame_size = sizeof(struct sensor_q31_sample_data);
++		return 0;
++	case SENSOR_CHAN_ACCEL_XYZ:
++		*base_size = sizeof(struct sensor_three_axis_data);
++		*frame_size = sizeof(struct sensor_three_axis_sample_data);
++		return 0;
++	default:
++		return -ENOTSUP;
++	}
+ }
+ 
+ static int adxl372_decoder_decode(const uint8_t *buffer, struct sensor_chan_spec chan_spec,
+@@ -296,6 +357,7 @@ static bool adxl372_decoder_has_trigger(const uint8_t *buffer, enum sensor_trigg
+ 
+ SENSOR_DECODER_API_DT_DEFINE() = {
+ 	.get_frame_count = adxl372_decoder_get_frame_count,
++	.get_size_info = adxl372_decoder_get_size_info,
+ 	.decode = adxl372_decoder_decode,
+ 	.has_trigger = adxl372_decoder_has_trigger,
+ };

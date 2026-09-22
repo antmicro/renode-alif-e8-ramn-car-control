@@ -1,0 +1,45 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Debugger provided by the Renode extension
+      "type": "renodegdb",
+      "request": "launch",
+      "name": "Renode demo",
+      // Binary to debug, downloaded by bootstrap.sh script, matches binary loaded by renode/run.resc
+      "elf": "${workspaceFolder}/sources/ensemble_e8_ak--zephyr-samples_ethos_ramn_carla_adxl_prints.elf-s_1597100-76f370e989d99426eaa60a7a672a0a50763257e4",
+      // Renode script creating the machine and loading the binary
+      "resc": "${workspaceFolder}/renode/run.resc",
+      "cwd": "${workspaceFolder}",
+      // GDB with support for the target architecture
+      "gdb": "gdb-multiarch",
+      "autostartEmulation": false,
+      // The ELF was built in /ci/src with zephyr in /zephyr, bootstrap.sh checks out the zephyr sources in sources/zephyr
+      "pathMappings": {
+        "/zephyr": "${workspaceFolder}/sources/zephyr",
+        "/ci/src": "${workspaceFolder}/src",
+      },
+      // Optional, terminals opened when emulation starts.
+      // UARTs with `showAnalyzer` open on their own.
+      "terminals": [
+        "ws://127.0.0.1:21234/monitor", // Renode Monitor
+        "ws://127.0.0.1:21234/logs" // Renode logs
+      ],
+      // Widgets provided by Renode UI, opened as webviews.
+      "widgets": [
+        {
+          "type": "Display",
+          "machine": "ECUA",
+          "name": "sysbus.spi2.screen"
+        },
+        {
+          "type": "CAN",
+          "name": "canHub"
+        },
+        {
+          "type": "Sensors",
+        },
+      ]
+    }
+  ]
+}

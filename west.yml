@@ -1,0 +1,24 @@
+manifest:
+  group-filter: [+optional]
+
+  remotes:
+    - name: zephyrproject-rtos
+      url-base: https://github.com/zephyrproject-rtos
+
+    - name: antmicro
+      url-base: https://github.com/antmicro
+
+  projects:
+    - name: zephyr
+      remote: zephyrproject-rtos
+      revision: v4.5.0-rc1
+      import:
+        name-allowlist:
+          - cmsis_6
+          - hal_ethos_u
+          - tflite-micro
+
+    - name: zephelin
+      remote: antmicro
+      revision: main
+      west-commands: west/west-commands.yml

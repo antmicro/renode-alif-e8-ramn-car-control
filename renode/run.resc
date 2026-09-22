@@ -1,0 +1,66 @@
+using sysbus
+
+$ecua_bin?=@https://dl.antmicro.com/projects/renode/ECUA-watchdog.elf-s_2858856-d34dff7e66f6abb47a262e2565bd8bdf8d27b89e
+
+# The binary is also referenced by launch.json and bootstrap script. Keep them in sync.
+$alif_bin?=@https://dl.antmicro.com/projects/renode/ensemble_e8_ak--zephyr-samples_ethos_ramn_carla_adxl_prints.elf-s_1597100-76f370e989d99426eaa60a7a672a0a50763257e4
+# Uncomment the link below to run without ADXL372 prints
+# $alif_bin?=@https://dl.antmicro.com/projects/renode/ensemble_e8_ak--zephyr-samples_ethos_ramn_carla.elf-s_1596096-fe556730253fa8fbfb56ecb58a5b4ce9c2974316
+
+$ramn_show_spi_analyzer=False
+# Creates "canHub" with the four RAMN ECUs (ECUA-ECUD) connected to it
+include @scripts/multi-node/ramn.resc
+
+# Replace ECUA's firmware with a custom build
+mach set "ECUA"
+macro reset
+"""
+sysbus LoadELF $ecua_bin
+"""
+runMacro $reset
+
+# Close ECUA's USB serial window that ramn.resc opens
+python
+"""
+from Antmicro.Renode.Core import EmulationManager
+emulation = EmulationManager.Instance.CurrentEmulation
+emulation.BackendManager.HideAnalyzersFor(emulation["ECUA"]["sysbus.usb_uart"])
+"""
+
+# Steering lookup table reads centered at ~79.5%, not 50%
+mach set "ECUB"
+adc1.wheel SetPercentage 79.5
+
+mach create "alif"
+machine LoadPlatformDescription $ORIGIN/board.repl
+sysbus LoadELF $alif_bin cpu=cpu0
+cpu0 VectorTableOffset 0x80000000
+
+connector Connect fdcan canHub
+connector Connect carlaAccel canHub
+
+machine CreateSocketCANBridge "canBridge" "vcan0" bufferFramesWhenPaused=true
+connector Connect canBridge canHub
+
+showAnalyzer uart2
+emulation CreateUartPtyTerminal "zpl-trace-uart" "/tmp/zpl-trace-uart"
+connector Connect sysbus.uart4 zpl-trace-uart
+emulation SetGlobalAdvanceImmediately true     # CARLA sets the pace
+
+emulation SetGlobalQuantum "0.005"
+logLevel 3
+
+# Steering controls
+ui keyboard.add-keybinding context=Sensors key=a repeating=True action="sensors.set-relative machine:ECUB peripheral:sysbus.adc1.wheel measurand:voltage type:percent value:+3"
+ui keyboard.add-keybinding context=Sensors key=a edge=released action="sensors.set machine:ECUB peripheral:sysbus.adc1.wheel measurand:voltage type:percent value:79.5"
+
+ui keyboard.add-keybinding context=Sensors key=d repeating=True action="sensors.set-relative machine:ECUB peripheral:sysbus.adc1.wheel measurand:voltage type:percent value:-3"
+ui keyboard.add-keybinding context=Sensors key=d edge=released action="sensors.set machine:ECUB peripheral:sysbus.adc1.wheel measurand:voltage type:percent value:79.5"
+
+# Brake pedal controls
+ui keyboard.add-keybinding context=Sensors key=s repeating=True action="sensors.set machine:ECUC peripheral:sysbus.adc1.brake measurand:voltage type:percent value:100"
+ui keyboard.add-keybinding context=Sensors key=s edge=released action="sensors.set machine:ECUC peripheral:sysbus.adc1.brake measurand:voltage type:percent value:0"
+
+# Accelerator controls
+ui keyboard.add-keybinding context=Sensors key=w repeating=True action="sensors.set machine:ECUC peripheral:sysbus.adc1.accel measurand:voltage type:percent value:100"
+ui keyboard.add-keybinding context=Sensors key=w edge=released action="sensors.set machine:ECUC peripheral:sysbus.adc1.accel measurand:voltage type:percent value:0"
